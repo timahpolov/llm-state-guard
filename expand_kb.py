@@ -53,7 +53,7 @@ upgrade_resp = client.chat.completions.create(
     temperature=0.3,
 )
 upgraded_first_three = json.loads(
-    upqrade_resp.choices[0].message.content.strip().removeprefix("‘‘‘json").removeprefix("‘‘‘").removesuffix("‘‘‘").strip()
+    upgrade_resp.choices[0].message.content.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
 )
 
 final_db = upgraded_first_three + [existing[3]]
@@ -72,12 +72,12 @@ for cat_key, (cat_desc, count) in CATEGORIES.items():
             {"role": "system", "content": prompt},
             {"role": "user", "content": f"Категория: {cat_desc}"},
         ],
-        temperature = 0,7,
+        temperature = 0.7,
     )
-    raw = resp.choices[0].message.content.strip().removeprefix("‘‘‘json").removeprefix("‘‘‘").removesuffix("‘‘‘").strip()
+    raw = resp.choices[0].message.content.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     final_db.extend(json.loads(raw))
 
-with open("knowledge_base.json", "w", encoding="uft-8") as f:
+with open("knowledge_base.json", "w", encoding="utf-8") as f:
     json.dump(final_db, f, ensure_ascii=False, indent=2)
 
 print(f"Готово! В knowledge_base.json теперь {len(final_db)}записей.")
