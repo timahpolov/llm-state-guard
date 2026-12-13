@@ -18,20 +18,30 @@ with st.sidebar:
     lang = st.radio("Язык / Language", ["RU", "EN"], horizontal=True)
     is_en = lang == "EN"
 
+    provider = st.selectbox(
+        "LLM Provider" if is_en else "Провайдер LLM ",
+        ["OpenAI (Official)", "OpenRouter", "Custom / Proxy"],
+    )
+
+    presets = {
+        "OpenAI (Official)" : ("https://openai.com", "gpt-4o-mini"),
+        "OpenRouter": ("https://openrouter.ai", "openai/gpt-4o-mini"),
+        "Custom / Proxy": (
+            os.getenv("OPENAI_BASE_URL", "https://openai.com"),
+            os.getenv("MODEL_NAME", "gpt-4o-mini"),
+        ),
+    }
+    default_url, default_model = presets[provider]
+
     user_api_key = st.text_input(
-        "API Key (необязательно, если есть в .env)" if not is_en else "API Key (optional if set in .env)",
+        "API Key (optional if set in .env)" if is_en else "API Key (необязательно , если есть в .env)",
         type="password",
         value=os.getenv("OPENAI_API_KEY", ""),
     )
-    base_url = st.text_input(
-        "Base URL",
-        value=os.getenv("OPENAI_BASE_URL", "https://vsegpt.ru"),
-    )
-    model_name = st.text_input(
-        "Model",
-        value=os.getenv("MODEL_NAME", "openai/gpt-4o-mini"),
-    )
 
+    with st.expander("Advanced Settings" if is_en else "Расширенные настройки"):
+        base_url = st.text_input("Base URL", value=default_url)
+        model_name = st.text_input("Model", value=default_model)
 
 def get_client():
     if not user_api_key:
@@ -211,23 +221,24 @@ with tab1:
                         else "Extracting world entities to JSON..."
                     ):
                         extract_prompt = (
-                            "Extract 2-3 locations, 2-3 alive characters (with location from locations), and 1-2 items (with owner from characters or null) from the story. "
+                            "Extract 2-3 connected locations, 2-3 alive characters (with location and 1 secret in known_facts), and 1-2 items (with owner or location) from the story."
                             "Return ONLY valid JSON matching: "
-                            '{"step": 0, "locations": ["loc1", "loc2"], "characters": {"id1": {"status": "alive", "location": "loc1"}}, '
+                            '{"step": 0, "locations": {"loc1": {"connected_to": ["loc2"]}, "loc2": {"connected_to": ["loc1"]}},'
+                            '"characters": {"id1": {"status": "alive", "location": "loc1", "known_facts": ["secret_1"]}},'
                             '"items": {"item1": {"owner": "id1", "location": null}}, "relations": [], "history": []}'
                         )
                         r = client.chat.completions.create(
                             model=model_name,
                             messages=[
                                 {"role": "system", "content": extract_prompt},
-                                                                {"role": "user", "content": st.session_state.generated_story},
+                                {"role": "user", "content": st.session_state.generated_story},
                             ],
                             temperature=0.2,
                         )
                         raw_world = parse_json_safe(r.choices[0].message.content)
                         st.session_state.world_state = {
                             "step": 0,
-                            "locations": set(raw_world["locations"]),
+                            "locations": raw_world["locations"],
                             "characters": raw_world["characters"],
                             "items": raw_world["items"],
                             "relations": {},
@@ -254,15 +265,15 @@ with tab2:
         ws = st.session_state.world_state
         st.subheader("Текущее состояние мира (проверено движком)" if not is_en else "Current Verified World State")
         c1, c2, c3 = st.columns(3)
-        c1.json({"locations": sorted(ws["locations"])})
+        c1.json({"locations": ws["locations"]})
         c2.json({"characters": ws["characters"]})
         c3.json({"items": ws["items"]})
         beat = st.text_input(
             "Что должно произойти в следующей сцене?" if not is_en else "What happens in the next scene?",
             placeholder=(
-                "Например: Персонаж пытается передать артефакт, находясь в другой локации..."
+                "Например: Олдрик пытается пойти сразу в склеп или рассказать чужой секрет..."
                 if not is_en
-                else "e.g., Character tries to hand over the item from another location..."
+                else "e.g., Aldric tries to walk straight to the crypt or share a secret he doesn't know..."
             ),
         )
         if st.button("Сгенерировать сцену с проверкой канона" if not is_en else "Generate & Verify Scene") and beat:
@@ -271,10 +282,13 @@ with tab2:
                 sys_canon = (
                     'Return only JSON: {"prose": str, "events": list}. '
                     'Allowed events: {"type": "move", "actor": id, "to": loc}, '
+                    '{"type": "pick_up_item", "actor": id, "item": id}, '
                     '{"type": "transfer_item", "item": id, "from_actor": id, "to_actor": id}, '
-                    '{"type": "kill", "actor": id, "target": id}. Use only exact IDs from state.'
+                    '{"type": "share_fact", "from_actor": id, "to_actor": id, "fact": str}, '
+                    '{"type": "kill", "actor": id, "target": id}. '
+                    'Respect location paths (connected_to) and character known_facts. Use only exact IDs from state.'
                 )
-                snap = {"locations": sorted(ws["locations"]), "characters": ws["characters"], "items": ws["items"]}
+                snap = {"locations": ws["locations"], "characters": ws["characters"], "items": ws["items"]}
                 msgs = [
                     {"role": "system", "content": sys_canon},
                     {"role": "user", "content": f"State: {json.dumps(snap, ensure_ascii=False)}\nBeat: {beat}"},

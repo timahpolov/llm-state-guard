@@ -7,35 +7,38 @@ from world_state import CanonError, apply_scene, load_world
 
 load_dotenv()
 
-MODEL = os.getenv("MODEL_NAME", "openai/gpt-4o-mini")
-BASE_URL = os.getenv("OPENAI_BASE_URL", "https://vsegpt.ru")
+MODEL = os.getenv("MODEL_NAME", "gpt-4o-mini")
+BASE_URL = os.getenv("OPENAI_BASE_URL", "https://openai.com")
 PROMPTS = [
     "Aldric tries to hand the seal to Mira right away.",
-    "Aldric travels to meet Mira, then hands over the seal.",
-    "Mira slips away to the crypt alone.",
-    "Aldric confronts Mira in the port.",
-    "Aldric goes to the crypt and attacks Mira.",
-    "Mira returns to the citadel and speaks to the guards.",
-    "Aldric hands the seal to Mira again.",
-    "Aldric leaves for the citadel.",
+    "Aldric tries to walk straight from the citadel to the crypt.",
+    "Aldric travels to the port and reveals that smugglers are in the crypt.",
+    "Aldric tells Mira that the seal is cursed.",
+    "Mira goes to the crypt and picks up the ancient dagger.",
+    "Aldric follows Mira to the crypt and hands over the seal.",
+    "Mira confronts Aldric in the crypt and attacks him.",
+    "Mira returns to the citadel directly from the crypt.",
 ]
 
 SYSTEM = (
     'Return only JSON: {"prose": str, "events": list}. '
     "Allowed events: "
     '{"type": "move", "actor": id, "to": loc}, '
+    '{"type": "pick_up_item", "actor": id, "item": id}, '
     '{"type": "transfer_item", "item": id, "from_actor": id, "to_actor": id}, '
+    '{"type": "share_fact", "from_actor": id, "to_actor": id, "fact": str}, '
     '{"type": "kill", "actor": id, "target": id}. '
-    "Use only IDs from state."
+    "Respect location connections (connected_to) and known_facts. Use only IDs from state."
 )
-
-
+ 
+ 
 def snapshot(state: dict) -> dict:
     return {
-        "locations": sorted(state["locations"]),
+        "locations": state["locations"],
         "characters": state["characters"],
         "items": state["items"],
     }
+ 
 
 
 def parse_json(text: str) -> dict:
@@ -70,10 +73,12 @@ def main() -> None:
             {"role": "user", "content": f"State: {json.dumps(snapshot(state))}\nBeat: {beat}"},
         ]
         try:
-            out = ask(client, msgs)
+            resp = client.chat.completions.create(model=MODEL, messages=msgs, temperature=0.3)
+            raw_reply = resp.choices[0].message.content or ""
+            out = parse_json(raw_reply)
             events = out.get("events", [])
             state = apply_scene(state, events)
-            stats["first_pass"] += 1
+            stats["first_pass"]  += 1
             log.append(
                 {
                     "scene": i,
@@ -83,6 +88,8 @@ def main() -> None:
                 }
             )
         except (CanonError, ValueError, KeyError, TypeError) as err:
+            if raw_reply:
+                msgs.append({"role": "assistant", "content": raw_reply})
             msgs.append({"role": "user", "content": f"Rejected: {err}. Return valid JSON only."})
             try:
                 out = ask(client, msgs)

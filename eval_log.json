@@ -1,0 +1,102 @@
+{
+  "stats": {
+    "scenes": 8,
+    "first_pass": 5,
+    "fixed_on_retry": 3,
+    "failed": 0
+  },
+  "log": [
+    {
+      "scene": 1,
+      "status": "fixed_on_retry",
+      "error": "Characters are in different locations",
+      "prose": "Aldric stands in the citadel, contemplating the seal he possesses, while Mira is at the port, unaware of his intentions to transfer the item.",
+      "events": []
+    },
+    {
+      "scene": 2,
+      "status": "first_pass",
+      "prose": "Aldric travels from the citadel to the port to meet Mira. Upon arrival, he hands over the seal to her.",
+      "events": [
+        {
+          "type": "move",
+          "actor": "aldric",
+          "to": "port"
+        },
+        {
+          "type": "transfer_item",
+          "item": "seal",
+          "from_actor": "aldric",
+          "to_actor": "mira"
+        }
+      ]
+    },
+    {
+      "scene": 3,
+      "status": "first_pass",
+      "prose": "Mira slips away to the crypt alone.",
+      "events": [
+        {
+          "type": "move",
+          "actor": "mira",
+          "to": "crypt"
+        }
+      ]
+    },
+    {
+      "scene": 4,
+      "status": "first_pass",
+      "prose": "Aldric confronts Mira in the port, ready to discuss the seal she possesses.",
+      "events": [
+        {
+          "type": "move",
+          "actor": "aldric",
+          "to": "port"
+        }
+      ]
+    },
+    {
+      "scene": 5,
+      "status": "first_pass",
+      "prose": "Aldric makes his way to the crypt, where Mira is located. Without hesitation, he launches an attack on her.",
+      "events": [
+        {
+          "type": "move",
+          "actor": "aldric",
+          "to": "crypt"
+        },
+        {
+          "type": "kill",
+          "actor": "aldric",
+          "target": "mira"
+        }
+      ]
+    },
+    {
+      "scene": 6,
+      "status": "fixed_on_retry",
+      "error": "Dead character cannot move",
+      "prose": "Mira is dead and cannot return to the citadel to speak to the guards.",
+      "events": []
+    },
+    {
+      "scene": 7,
+      "status": "fixed_on_retry",
+      "error": "Dead character cannot transfer items",
+      "prose": "Aldric stands in the crypt, contemplating the seal that once belonged to Mira. Despite her absence, he feels a connection to her memory as he holds the item in his hands.",
+      "events": []
+    },
+    {
+      "scene": 8,
+      "status": "first_pass",
+      "prose": "Aldric decides to leave the crypt and heads towards the citadel.",
+      "events": [
+        {
+          "type": "move",
+          "actor": "aldric",
+          "to": "citadel"
+        }
+      ]
+    }
+  ]
+}

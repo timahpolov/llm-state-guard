@@ -6,9 +6,9 @@ from openai import OpenAI
 load_dotenv()
 client = OpenAI(
     api_key=os.environ["OPENAI_API_KEY"],
-    base_url=os.getenv("OPENAI_BASE_URL", "https://vsegpt.ru"),
+    base_url=os.getenv("OPENAI_BASE_URL", "https://openai.com"),
 )
-MODEL = os.getenv("MODEL_NAME", "openai/gpt-4o-mini" )
+MODEL = os.getenv("MODEL_NAME", "gpt-4o-mini" )
 
 with open("knowledge_base.json", "r", encoding="utf-8") as f:
     existing = json.load(f)
