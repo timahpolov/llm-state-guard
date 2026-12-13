@@ -6,128 +6,322 @@ import streamlit.components.v1 as components
 from dotenv import load_dotenv
 from openai import OpenAI
 from pyvis.network import Network
+from world_state import CanonError, apply_scene
 
 load_dotenv()
 
-st.set_page_config(page_title="Mythos Engine — AI Архитектор Вселенных", layout="centered")
-st.title("Mythos Engine: Поиск архетипов и связей")
-st.write("Введите идею персонажа, фракции или конфликта, чтобы построить карту прототипов и сгенерировать лор.")
+st.set_page_config(page_title="Mythos & Canon Engine", layout="wide")
+
+# --- Боковая панель: настройки языка, API и фильтров ---
+with st.sidebar:
+    st.header("Настройки / Settings")
+    lang = st.radio("Язык / Language", ["RU", "EN"], horizontal=True)
+    is_en = lang == "EN"
+
+    user_api_key = st.text_input(
+        "API Key (необязательно, если есть в .env)" if not is_en else "API Key (optional if set in .env)",
+        type="password",
+        value=os.getenv("OPENAI_API_KEY", ""),
+    )
+    base_url = st.text_input(
+        "Base URL",
+        value=os.getenv("OPENAI_BASE_URL", "https://vsegpt.ru"),
+    )
+    model_name = st.text_input(
+        "Model",
+        value=os.getenv("MODEL_NAME", "openai/gpt-4o-mini"),
+    )
 
 
-def get_ai_client():
-    api_key = os.getenv("OPENAI_API_KEY")
-    base_url = os.getenv("OPENAI_BASE_URL", "https://vsegpt.ru")
-    if not api_key:
+def get_client():
+    if not user_api_key:
         return None
-    return OpenAI(api_key=api_key, base_url=base_url)
+    return OpenAI(api_key=user_api_key, base_url=base_url)
 
-client = get_ai_client()
-MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-4o-mini")
+
 with open("knowledge_base.json", "r", encoding="utf-8") as f:
-    data = json.load(f)
+    kb_data = json.load(f)
 
-def get_stems(text):
+
+def get_stems(text: str) -> set[str]:
     words = re.findall(r"[а-яёa-z0-9]+", text.lower())
     return {w[:5] if len(w) > 5 else w for w in words if len(w) > 2}
 
-if "best_match" not in st.session_state:
-    st.session_state.best_match = None
-if "last_query" not in st.session_state:
-    st.session_state.last_query = ""
-if "generated_story" not in st.session_state:
-    st.session_state.generated_story = ""
 
-query = st.text_input(
-    "Опишите вашу идею:",
-    placeholder="Например: Рыцарь, который скрывает свое происхождение и боится власти..."
+def parse_json_safe(text: str) -> dict:
+    clean = (
+        text.strip()
+        .removeprefix("```json")
+        .removeprefix("```")
+        .removesuffix("```")
+        .strip()
+    )
+    return json.loads(clean)
+
+
+# Инициализация состояния сессии
+for key, default in [
+    ("best_match", None),
+    ("last_query", ""),
+    ("generated_story", ""),
+    ("world_state", None),
+    ("scene_log", []),
+]:
+    if key not in st.session_state:
+        st.session_state[key] = default
+
+st.title(
+    "Mythos & Canon Engine — AI Архитектор Вселенных"
+    if not is_en
+    else "Mythos & Canon Engine — AI Worldbuilding Studio"
 )
 
-if st.button("Построить граф связей") and query:
-    query_stems = get_stems(query)
-    scored = []
-    for item in data:
-        full_text = f"{item['concept']} {item['root']} {item['adaptation']} {item['mechanics']}"
-        item_stems = get_stems(full_text)
-        score = len(query_stems & item_stems)
-        scored.append((score, item))
+tab1, tab2 = st.tabs([
+    "1. Поиск архетипов и генерация лора" if not is_en else "1. Archetypes & Lore Generator",
+    "2. Симулятор канона (Canon Guard)" if not is_en else "2. Canon Guard Simulator",
+])
 
-
-    scored.sort(key=lambda x: x[0], reverse=True)
-    st.session_state.best_match = scored[0][1]
-    st.session_state.last_query = query
-    st.session_state.generated_story = ""
-
-if st.session_state.best_match:
-    best_match = st.session_state.best_match
-    active_query = st.session_state.last_query
-
-    st.subheader("Найденный архетип:")
-    with st.expander(f"Архетип: {best_match['concept']}", expanded=True):
-        st.markdown(f"**Исторический / мифологический корень:** {best_match['root']}")
-        st.markdown(f"**Реализация в поп-культуре:** {best_match['adaptation']}")
-        st.markdown(f"**Драматургическая механика:** {best_match['mechanics']}")
-
-    st.subheader("Интерактивный граф связей вселенной:")
-    net = Network(height="400px", width="100%", bgcolor="#0e1117", font_color="white")
-    
-    net.add_node("user", label="Ваша идея", color="#ff4b4b", size=25, title=active_query)
-    net.add_node("concept", label=best_match["concept"], color="#ffa421", size=22)
-    net.add_node("root", label="Исторический корень", color="#00c0f2", size=18, title=best_match["root"])
-    net.add_node("pop", label="Поп-культура", color="#00d26a", size=18, title=best_match["adaptation"])
-    net.add_node("mech", label="Конфликт", color="#a366ff", size=18, title=best_match["mechanics"])
-
-    net.add_edge("user", "concept", label="архетип")
-    net.add_edge("concept", "root", label="основано на")
-    net.add_edge("concept", "pop", label="воплощено в")
-    net.add_edge("concept", "mech", label="движок сюжета")
-
-    net.save_graph("graph.html")
-    with open("graph.html", "r", encoding="utf-8") as f:
-        html_code = f.read()
-    components.html(html_code, height=420)
-
-    st.divider()
-    st.subheader("AI-генератор лора и сюжетной завязки")
-    
-    genre = st.selectbox(
-        "Выберите тон или жанр вселенной:",
-        ["Темное фэнтези", "Научная фантастика / Киберпанк", "Классическая мифология", "Постапокалипсис", "Мистический триллер"]
+# ==========================================
+# ВКЛАДКА 1: MYTHOS ENGINE
+# ==========================================
+with tab1:
+    cat_labels = {
+        "all": "Все категории" if not is_en else "All categories",
+        "character": "Персонажи" if not is_en else "Characters",
+        "faction": "Фракции" if not is_en else "Factions",
+        "politics": "Политика и кризисы" if not is_en else "Politics & Crises",
+        "system": "Магия и технологии" if not is_en else "Magic & Tech Systems",
+        "economy": "Экономика" if not is_en else "Economy",
+        "geography": "География" if not is_en else "Geography",
+    }
+    selected_cat = st.selectbox(
+        "Фильтр по категории закономерностей:" if not is_en else "Filter by pattern category:",
+        options=list(cat_labels.keys()),
+        format_func=lambda x: cat_labels[x],
     )
 
-    if st.button("Сгенерировать историю "):
-        if not client:
-            st.error("API-ключ не найден. Проверьте, что файл .env создан и содержит OPENAI_API_KEY.")
-        else:
-            with st.spinner("Архитектор вселенных плетет сюжет..."):
-                system_prompt = (
-                    "Ты — профессиональный сценарист, нарративный дизайнер и архитектор миров (Mythos Engine). "
-                    "Твоя задача — объединить идею пользователя с найденным мифологическим архетипом и драматургической механикой. "
-                    "Пиши образным, живым русским языком, избегай сухих клише. Структурируй ответ строго по разделам:\n"
-                    "1. **Концепция и имя** (яркое имя/название и суть)\n"
-                    "2. **Мифологический подтекст** (как древний корень преломляется в новом сеттинге)\n"
-                    "3. **Внутренний конфликт и слабость**\n"
-                    "4. **Сюжетная завязка** (готовая атмосферная сцена для старта истории)."
-                )
-                user_prompt = (
-                    f"Жанр вселенной: {genre}\n"
-                    f"Идея пользователя: {active_query}\n"
-                    f"Найденный архетип: {best_match['concept']}\n"
-                    f"Исторический корень: {best_match['root']}\n"
-                    f"Драматургическая механика: {best_match['mechanics']}"
-                )
-                try:
-                    response = client.chat.completions.create(
-                        model=MODEL_NAME,
-                        messages=[
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": user_prompt}
-                        ],
-                        temperature=0.8,
-                        max_tokens=300
-                    )
-                    st.session_state.generated_story = response.choices[0].message.content
-                except Exception as e:
-                    st.error(f"Ошибка при обращении к API VseGPT: {e}")
+    query = st.text_input(
+        "Опишите идею персонажа, фракции, конфликта или мира:"
+        if not is_en
+        else "Describe your character, faction, conflict, or world idea:",
+        placeholder=(
+            "Например: Империя теряет контроль над окраинами из-за монополии на редкий кристалл..."
+            if not is_en
+            else "e.g., An empire losing control over borderlands due to a rare crystal monopoly..."
+        ),
+    )
 
-    if st.session_state.generated_story:
-        st.markdown(st.session_state.generated_story)
+    if st.button("Найти закономерность и построить граф" if not is_en else "Find Pattern & Build Graph") and query:
+        filtered = [x for x in kb_data if selected_cat == "all" or x.get("category") == selected_cat]
+        query_stems = get_stems(query)
+        scored = []
+        for item in filtered:
+            tags_str = " ".join(item.get("tags", []) + item.get("tags_en", []))
+            full_text = (
+                f"{item.get('concept', '')} {item.get('concept_en', '')} "
+                f"{item.get('root', '')} {item.get('root_en', '')} "
+                f"{item.get('mechanics', '')} {item.get('mechanics_en', '')} {tags_str}"
+            )
+            score = len(query_stems & get_stems(full_text))
+            scored.append((score, item))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        if scored:
+            st.session_state.best_match = scored[0][1]
+            st.session_state.last_query = query
+            st.session_state.generated_story = ""
+
+    if st.session_state.best_match:
+        m = st.session_state.best_match
+        concept = m.get("concept_en" if is_en else "concept", m.get("concept"))
+        root = m.get("root_en" if is_en else "root", m.get("root"))
+        adaptation = m.get("adaptation_en" if is_en else "adaptation", m.get("adaptation"))
+        mechanics = m.get("mechanics_en" if is_en else "mechanics", m.get("mechanics"))
+
+        col1, col2 = st.columns([1, 1])
+        with col1:
+            st.subheader("Найденная закономерность" if not is_en else "Matched Pattern")
+            st.markdown(f"**{concept}**")
+            st.markdown(
+                f"**{'Исторический / мифологический корень' if not is_en else 'Historical / Mythological Root'}:** {root}"
+            )
+            st.markdown(
+                f"**{'Примеры в культуре' if not is_en else 'Pop-Culture Examples'}:** {adaptation}"
+            )
+            st.markdown(
+                f"**{'Драматургическая механика' if not is_en else 'Dramatic Mechanics'}:** {mechanics}"
+            )
+
+        with col2:
+            net = Network(height="320px", width="100%", bgcolor="#0e1117", font_color="white")
+            net.add_node("user", label="Idea" if is_en else "Идея", color="#ff4b4b", size=22)
+            net.add_node("concept", label=concept[:30] + "...", color="#ffa421", size=20, title=concept)
+            net.add_node("root", label="Root" if is_en else "Корень", color="#00c0f2", size=16, title=root)
+            net.add_node("pop", label="Culture" if is_en else "Культура", color="#00d26a", size=16, title=adaptation)
+            net.add_node("mech", label="Conflict" if is_en else "Конфликт", color="#a366ff", size=16, title=mechanics)
+            net.add_edge("user", "concept")
+            net.add_edge("concept", "root")
+            net.add_edge("concept", "pop")
+            net.add_edge("concept", "mech")
+            net.save_graph("graph.html")
+            with open("graph.html", "r", encoding="utf-8") as f:
+                components.html(f.read(), height=340)
+
+        st.divider()
+        genre = st.selectbox(
+            "Сеттинг / Жанр:" if not is_en else "Setting / Genre:",
+            ["Темное фэнтези", "Научная фантастика / Киберпанк", "Классическая мифология", "Постапокалипсис", "Мистический триллер"]
+            if not is_en
+            else ["Dark Fantasy", "Sci-Fi / Cyberpunk", "Classical Mythology", "Post-Apocalypse", "Mystic Thriller"],
+        )
+
+        if st.button("Сгенерировать лор и завязку" if not is_en else "Generate Lore & Hook"):
+            client = get_client()
+            if not client:
+                st.error(
+                    "Укажите API-ключ в боковой панели или .env"
+                    if not is_en
+                    else "Provide API key in sidebar or .env"
+                )
+            else:
+                with st.spinner("Генерация..." if not is_en else "Generating..."):
+                    sys_msg = (
+                        "You are an expert narrative designer and worldbuilder. Combine the user's idea with the matched pattern and dramatic mechanics. "
+                        "Structure into: 1. Concept & Name, 2. Mythological/Historical Subtext, 3. Core Conflict, 4. Opening Scene."
+                        if is_en
+                        else "Ты — профессиональный сценарист и архитектор миров. Объедини идею пользователя с закономерностью и механикой. "
+                        "Структура: 1. Концепция и название, 2. Историко-мифологический подтекст, 3. Главный конфликт, 4. Стартовая сцена."
+                    )
+                    usr_msg = f"Genre: {genre}\nIdea: {st.session_state.last_query}\nPattern: {concept}\nRoot: {root}\nMechanics: {mechanics}"
+                    resp = client.chat.completions.create(
+                        model=model_name,
+                        messages=[{"role": "system", "content": sys_msg}, {"role": "user", "content": usr_msg}],
+                        temperature=0.8,
+                        max_tokens=1500,
+                    )
+                    st.session_state.generated_story = resp.choices[0].message.content
+
+        if st.session_state.generated_story:
+            st.markdown(st.session_state.generated_story)
+            if st.button("Перенести этот мир в Симулятор канона ->" if not is_en else "Export World to Canon Guard ->"):
+                client = get_client()
+                if client:
+                    with st.spinner(
+                        "Извлечение сущностей мира в JSON..."
+                        if not is_en
+                        else "Extracting world entities to JSON..."
+                    ):
+                        extract_prompt = (
+                            "Extract 2-3 locations, 2-3 alive characters (with location from locations), and 1-2 items (with owner from characters or null) from the story. "
+                            "Return ONLY valid JSON matching: "
+                            '{"step": 0, "locations": ["loc1", "loc2"], "characters": {"id1": {"status": "alive", "location": "loc1"}}, '
+                            '"items": {"item1": {"owner": "id1", "location": null}}, "relations": [], "history": []}'
+                        )
+                        r = client.chat.completions.create(
+                            model=model_name,
+                            messages=[
+                                {"role": "system", "content": extract_prompt},
+                                                                {"role": "user", "content": st.session_state.generated_story},
+                            ],
+                            temperature=0.2,
+                        )
+                        raw_world = parse_json_safe(r.choices[0].message.content)
+                        st.session_state.world_state = {
+                            "step": 0,
+                            "locations": set(raw_world["locations"]),
+                            "characters": raw_world["characters"],
+                            "items": raw_world["items"],
+                            "relations": {},
+                            "history": [],
+                        }
+                        st.session_state.scene_log = []
+                        st.success(
+                            "Мир инициализирован! Перейдите на вкладку «2. Симулятор канона»."
+                            if not is_en
+                            else "World initialized! Switch to tab 2."
+                        )
+
+# ==========================================
+# ВКЛАДКА 2: CANON GUARD SIMULATOR
+# ==========================================
+with tab2:
+    if not st.session_state.world_state:
+        st.info(
+            "Сначала сгенерируйте историю на вкладке 1 и нажмите «Перенести этот мир в Симулятор канона»."
+            if not is_en
+            else "Generate a story in Tab 1 and click Export World first."
+        )
+    else:
+        ws = st.session_state.world_state
+        st.subheader("Текущее состояние мира (проверено движком)" if not is_en else "Current Verified World State")
+        c1, c2, c3 = st.columns(3)
+        c1.json({"locations": sorted(ws["locations"])})
+        c2.json({"characters": ws["characters"]})
+        c3.json({"items": ws["items"]})
+        beat = st.text_input(
+            "Что должно произойти в следующей сцене?" if not is_en else "What happens in the next scene?",
+            placeholder=(
+                "Например: Персонаж пытается передать артефакт, находясь в другой локации..."
+                if not is_en
+                else "e.g., Character tries to hand over the item from another location..."
+            ),
+        )
+        if st.button("Сгенерировать сцену с проверкой канона" if not is_en else "Generate & Verify Scene") and beat:
+            client = get_client()
+            if client:
+                sys_canon = (
+                    'Return only JSON: {"prose": str, "events": list}. '
+                    'Allowed events: {"type": "move", "actor": id, "to": loc}, '
+                    '{"type": "transfer_item", "item": id, "from_actor": id, "to_actor": id}, '
+                    '{"type": "kill", "actor": id, "target": id}. Use only exact IDs from state.'
+                )
+                snap = {"locations": sorted(ws["locations"]), "characters": ws["characters"], "items": ws["items"]}
+                msgs = [
+                    {"role": "system", "content": sys_canon},
+                    {"role": "user", "content": f"State: {json.dumps(snap, ensure_ascii=False)}\nBeat: {beat}"},
+                ]
+                with st.spinner(
+                    "Генерация и проверка логики мира..."
+                    if not is_en
+                    else "Generating & validating world logic..."
+                ):
+                    r1 = client.chat.completions.create(model=model_name, messages=msgs, temperature=0.3)
+                    raw1 = r1.choices[0].message.content or ""
+                    try:
+                        out = parse_json_safe(raw1)
+                        st.session_state.world_state = apply_scene(ws, out.get("events", []))
+                        st.session_state.scene_log.append(
+                            {"status": "first_pass", "prose": out.get("prose", ""), "events": out.get("events", [])}
+                        )
+                        st.rerun()
+                    except (CanonError, ValueError, KeyError, TypeError) as err:
+                        msgs.append({"role": "assistant", "content": raw1})
+                        msgs.append(
+                            {
+                                "role": "user",
+                                "content": f"Rejected by CanonGuard: {err}. Fix events and prose, return valid JSON only.",
+                            }
+                        )
+                        try:
+                            r2 = client.chat.completions.create(model=model_name, messages=msgs, temperature=0.3)
+                            out2 = parse_json_safe(r2.choices[0].message.content or "")
+                            st.session_state.world_state = apply_scene(ws, out2.get("events", []))
+                            st.session_state.scene_log.append(
+                                {
+                                    "status": "fixed_on_retry",
+                                    "caught_error": str(err),
+                                    "prose": out2.get("prose", ""),
+                                    "events": out2.get("events", []),
+                                }
+                            )
+                            st.rerun()
+                        except Exception as err2:
+                            st.error(f"Сцена отклонена движком канона: {err2}")
+
+        for idx, entry in enumerate(reversed(st.session_state.scene_log), 1):
+            with st.container(border=True):
+                if entry["status"] == "fixed_on_retry":
+                    st.warning(f"CanonGuard поймал и исправил ошибку ИИ: {entry['caught_error']}")
+                else:
+                    st.success("Сцена прошла проверку канона с первого раза")
+                st.write(entry["prose"])
+                st.caption(f"События: {entry['events']}")
