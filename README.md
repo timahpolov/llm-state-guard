@@ -59,13 +59,17 @@ Run the LLM hallucination & self-correction benchmark (`eval.py`):
 python eval.py
 ```
 
-| Metric | Description | Result (`gpt-4o-mini`) |
-| :--- | :--- | :---: |
-| **Total Scenes** | Adversarial narrative prompts testing spatial & epistemic traps | `8` |
-| **First Pass** | Valid scenes generated without canon violations | `TBD` |
-| **Fixed on Retry** | Hallucinations caught by Canon Guard and auto-corrected | `TBD` |
-| **Failed** | Unrecoverable logic violations safely blocked | `TBD` |
-
+MetricDescriptionResult (gpt-4o-mini)
+Total Scenes
+Adversarial narrative prompts testing spatial & causal traps8
+First Pass
+Valid scenes generated without canon violations (62.5%)5
+Fixed on Retry
+Hallucinations caught by Canon Guard and auto-corrected (37.5%)3
+Failed
+Unrecoverable logic violations safely blocked (0%)0
+Final Canon Consistency
+Overall narrative consistency achieved with Canon Guard100% (8/8)
 ---
 
 ## Roadmap
