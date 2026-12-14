@@ -1,5 +1,6 @@
 # Mythos & Canon Engine — Neuro-Symbolic AI Worldbuilding Studio
 
+[![Open in Streamlit](https://streamlit.io)](https://mythos-canon-engine.streamlit.app)
 ![Python](https://shields.io)
 ![Streamlit](https://shields.io)
 ![Architecture](https://shields.io)
