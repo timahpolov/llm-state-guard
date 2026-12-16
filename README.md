@@ -49,6 +49,25 @@ streamlit run app.py
 
 ---
 
+
+### 4. Run the Rest API Server
+curl -X POST "http://127.0.0" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "state": {
+      "locations": { "aldric": "throne_room" },
+      "inventory": {}
+    },
+    "events": [
+      {
+        "type": "pick_up_item",
+        "actor": "aldric",
+        "item": "royal_seal"
+      }
+    ]
+  }'
+
+
 ## Testing & Evaluation Benchmark
 Run the deterministic unit test suite:
 ```bash
@@ -72,5 +91,5 @@ python eval.py
 ## Roadmap
 
 - [ ] Vector-based semantic search (RAG) over `knowledge_base.json`
-- [ ] REST API wrapper (FastAPI) for Unity / Unreal Engine integration
+- [x] REST API wrapper ('FastAPI') for Unity / Unreal Engine integration('api.py')
 - [ ] Dynamic faction reputation & world-rule modifiers
