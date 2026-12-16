@@ -2,3 +2,6 @@ streamlit
 openai
 python-dotenv
 pyvis
+fastapi
+unicorn
+httpx
